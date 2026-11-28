@@ -20,6 +20,7 @@ import (
 // Bridge consumes Debezium records from Kafka and emits validated canonical events.
 type Bridge struct {
 	brokers, topics, group string
+	startOffset            int64
 	mapper                 Mapper
 	validator              Validator
 	publisher              Publisher
@@ -37,10 +38,24 @@ func (b *Bridge) ServeMetrics(address string) error {
 
 // New constructs a Kafka CDC bridge.
 func New(brokers, topics, group string, mapper Mapper, validator Validator, publisher Publisher) (*Bridge, error) {
+	return NewWithStartOffset(brokers, topics, group, "latest", mapper, validator, publisher)
+}
+
+// NewWithStartOffset constructs a CDC bridge with an explicit policy for a
+// newly created Kafka consumer group. Committed offsets always take
+// precedence; the policy only controls the first startup of a group.
+func NewWithStartOffset(brokers, topics, group, startOffset string, mapper Mapper, validator Validator, publisher Publisher) (*Bridge, error) {
 	if brokers == "" || topics == "" || group == "" || mapper == nil || validator == nil || publisher == nil {
 		return nil, fmt.Errorf("Kafka bridge configuration or dependencies are incomplete")
 	}
-	return &Bridge{brokers: brokers, topics: topics, group: group, mapper: mapper, validator: validator, publisher: publisher}, nil
+	offset := kafka.LastOffset
+	if strings.EqualFold(strings.TrimSpace(startOffset), "earliest") {
+		offset = kafka.FirstOffset
+	}
+	if !strings.EqualFold(strings.TrimSpace(startOffset), "latest") && !strings.EqualFold(strings.TrimSpace(startOffset), "earliest") {
+		return nil, fmt.Errorf("Kafka bridge start offset must be latest or earliest")
+	}
+	return &Bridge{brokers: brokers, topics: topics, group: group, startOffset: offset, mapper: mapper, validator: validator, publisher: publisher}, nil
 }
 
 // Run consumes source topics until the context is cancelled. Failed records are
@@ -73,7 +88,7 @@ func (b *Bridge) consumeWithReconnect(ctx context.Context, topic string) {
 			// consumer-group membership so Kafka cannot assign that topic's
 			// partition to one of the bridge's readers for another topic.
 			GroupID:        b.group + "-" + strings.NewReplacer(".", "-", ",", "-", " ", "-").Replace(topic),
-			StartOffset:    kafka.FirstOffset,
+			StartOffset:    b.startOffset,
 			MinBytes:       1,
 			MaxBytes:       10 << 20,
 			MaxWait:        50 * time.Millisecond,

@@ -50,7 +50,7 @@ func main() {
 	defer stop()
 	mapper := bridge.NewMapper()
 	validator := bridge.NewRegistryValidator(cfg.SchemaRegistry)
-	worker, err := bridge.New(cfg.KafkaBrokers, cfg.SourceTopics, cfg.ConsumerGroup, mapper, validator, publisher)
+	worker, err := bridge.NewWithStartOffset(cfg.KafkaBrokers, cfg.SourceTopics, cfg.ConsumerGroup, cfg.KafkaStartOffset, mapper, validator, publisher)
 	if err != nil {
 		log.Fatal(err)
 	}
