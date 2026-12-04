@@ -87,12 +87,18 @@ func (b *Bridge) consumeWithReconnect(ctx context.Context, topic string) {
 			// Each reader subscribes to exactly one topic. Isolate its
 			// consumer-group membership so Kafka cannot assign that topic's
 			// partition to one of the bridge's readers for another topic.
-			GroupID:        b.group + "-" + strings.NewReplacer(".", "-", ",", "-", " ", "-").Replace(topic),
-			StartOffset:    b.startOffset,
-			MinBytes:       1,
-			MaxBytes:       10 << 20,
-			MaxWait:        50 * time.Millisecond,
-			CommitInterval: 500 * time.Millisecond,
+			GroupID:     b.group + "-" + strings.NewReplacer(".", "-", ",", "-", " ", "-").Replace(topic),
+			StartOffset: b.startOffset,
+			// Debezium creates its source topics after Connect starts. If the
+			// consumer group joins before that topic has partitions, Kafka gives
+			// it an empty assignment. Keep watching metadata so the reader rejoins
+			// once the topic appears or gains partitions.
+			WatchPartitionChanges:  true,
+			PartitionWatchInterval: 5 * time.Second,
+			MinBytes:               1,
+			MaxBytes:               10 << 20,
+			MaxWait:                50 * time.Millisecond,
+			CommitInterval:         500 * time.Millisecond,
 		})
 		log.Printf("migration bridge reader starting topic=%s group=%s brokers=%s", topic, b.group, b.brokers)
 		b.consume(ctx, reader)
