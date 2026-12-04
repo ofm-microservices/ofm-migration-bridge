@@ -7,6 +7,7 @@ import (
 	"time"
 
 	commonevents "github.com/ofm-microservices/ofm-common/pkg/events"
+	kafkaprop "github.com/ofm-microservices/ofm-common/pkg/observability/kafka"
 	"github.com/ofm-microservices/ofm-common/pkg/resilience"
 	"github.com/segmentio/kafka-go"
 )
@@ -21,7 +22,7 @@ func ReplayDLQ(ctx context.Context, brokers, dlqTopic, groupID string, limit int
 	if limit <= 0 {
 		limit = 100
 	}
-	reader := kafka.NewReader(kafka.ReaderConfig{Brokers: strings.Split(brokers, ","), Topic: dlqTopic, GroupID: groupID, StartOffset: kafka.FirstOffset, MinBytes: 1, MaxBytes: 10 << 20, MaxWait: 50 * time.Millisecond})
+	reader := kafka.NewReader(kafkaprop.ConsumerReaderConfig(kafka.ReaderConfig{Brokers: strings.Split(brokers, ","), Topic: dlqTopic, GroupID: groupID, StartOffset: kafka.FirstOffset, MinBytes: 1, MaxBytes: 10 << 20, MaxWait: 50 * time.Millisecond}))
 	defer reader.Close()
 	writers := make(map[string]*kafka.Writer)
 	defer func() {
