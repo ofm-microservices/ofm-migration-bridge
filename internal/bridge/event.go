@@ -98,7 +98,7 @@ func (mapper) Map(input []byte) (events.Envelope, error) {
 	if change.Source.TsMs == 0 {
 		change.Source.TsMs = change.TsMs
 	}
-	if change.Source.Table == "outbox_events" || change.Source.Table == "migration_fallback_outbox" {
+	if change.Source.Table == "outbox_events" || change.Source.Table == "migration_fallback_outbox" || change.Source.Table == "migration_realtime_outbox" {
 		// Debezium emits an initial snapshot after a connector restart. Existing
 		// published fallback rows are historical acknowledgements, not new
 		// recovery commands; replay only pending snapshot rows and preserve live

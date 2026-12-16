@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 // Config contains the runtime configuration for the CDC bridge.
@@ -11,6 +12,7 @@ type Config struct {
 	KafkaBrokers      string
 	SourceTopics      string
 	ConsumerGroup     string
+	KafkaStartOffset  string
 	OutputPrefix      string
 	DeadLetter        string
 	SchemaRegistry    string
@@ -28,6 +30,7 @@ func Load() (Config, error) {
 		KafkaBrokers:      env("MIGRATION_KAFKA_BROKERS", "127.0.0.1:9092"),
 		SourceTopics:      env("MIGRATION_KAFKA_SOURCE_TOPICS", "cdc.auth.auth_credentials"),
 		ConsumerGroup:     env("MIGRATION_KAFKA_CONSUMER_GROUP", "migration-bridge"),
+		KafkaStartOffset:  strings.ToLower(env("MIGRATION_KAFKA_START_OFFSET", "latest")),
 		OutputPrefix:      env("MIGRATION_EVENT_PREFIX", "migration"),
 		DeadLetter:        env("MIGRATION_DEAD_LETTER_TOPIC", "migration.dead-letter"),
 		SchemaRegistry:    env("MIGRATION_SCHEMA_REGISTRY_URL", "http://127.0.0.1:8084/apis/registry/v3"),
@@ -40,6 +43,9 @@ func Load() (Config, error) {
 	}
 	if cfg.KafkaBrokers == "" || cfg.SourceTopics == "" || cfg.ConsumerGroup == "" || cfg.OutputPrefix == "" || cfg.DeadLetter == "" {
 		return Config{}, fmt.Errorf("migration bridge configuration contains an empty required value")
+	}
+	if cfg.KafkaStartOffset != "latest" && cfg.KafkaStartOffset != "earliest" {
+		return Config{}, fmt.Errorf("MIGRATION_KAFKA_START_OFFSET must be latest or earliest")
 	}
 	return cfg, nil
 }

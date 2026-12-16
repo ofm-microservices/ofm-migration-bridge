@@ -67,7 +67,11 @@ func (p *publisher) PublishBatch(ctx context.Context, eventsToPublish []events.E
 		if err != nil {
 			return fmt.Errorf("encode canonical event: %w", err)
 		}
-		topic := p.prefix + "." + event.EventType
+		topic := canonicalDestination(p.prefix, event)
+		value := payload
+		if event.EventType == "realtime.delivery" {
+			value = event.Payload
+		}
 		// Recovery commands are emitted from the monolith outbox through CDC and
 		// must retain the stable command topic consumed by the recovery workers.
 		if strings.HasPrefix(event.EventType, "recovery.") {
@@ -137,7 +141,7 @@ func (p *publisher) PublishBatch(ctx context.Context, eventsToPublish []events.E
 		if event.TraceState != "" {
 			headers = append(headers, kafka.Header{Key: "tracestate", Value: []byte(event.TraceState)})
 		}
-		messages[topic] = append(messages[topic], kafka.Message{Topic: topic, Key: []byte(key), Value: payload, Headers: headers})
+		messages[topic] = append(messages[topic], kafka.Message{Topic: topic, Key: []byte(key), Value: value, Headers: headers})
 	}
 	for topic, batch := range messages {
 		log.Printf("migration bridge publishing batch topic=%s size=%d", topic, len(batch))
@@ -146,6 +150,13 @@ func (p *publisher) PublishBatch(ctx context.Context, eventsToPublish []events.E
 		}
 	}
 	return nil
+}
+
+func canonicalDestination(prefix string, event events.Envelope) string {
+	if event.EventType == "realtime.delivery" {
+		return "realtime"
+	}
+	return prefix + "." + event.EventType
 }
 
 // DeadLetter preserves invalid input and its reason for operator replay.

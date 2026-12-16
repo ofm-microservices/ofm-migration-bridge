@@ -23,6 +23,17 @@ func TestMapperMapsTransactionalOutboxRow(t *testing.T) {
 	}
 }
 
+func TestMapperMapsMonolithRealtimeOutboxRow(t *testing.T) {
+	raw := []byte(`{"after":{"event_id":"11111111-1111-1111-1111-111111111111","aggregate_type":"order","aggregate_id":"22222222-2222-2222-2222-222222222222","event_type":"realtime.delivery","operation":"created","schema_version":1,"payload":{"event_id":"11111111-1111-1111-1111-111111111111","user_id":"42","aggregate_id":"22222222-2222-2222-2222-222222222222","type":"order.completed","payload":{"order_id":"22222222-2222-2222-2222-222222222222"}},"occurred_at":"2026-12-03T10:00:00Z"},"source":{"service":"monolith","table":"migration_realtime_outbox","ts_ms":1796292000000},"op":"c"}`)
+	event, err := NewMapper().Map(raw)
+	if err != nil {
+		t.Fatalf("Map returned error: %v", err)
+	}
+	if event.EventType != "realtime.delivery" || event.AggregateID != "22222222-2222-2222-2222-222222222222" || !strings.Contains(string(event.Payload), `"type":"order.completed"`) {
+		t.Fatalf("unexpected realtime event: %#v", event)
+	}
+}
+
 func TestMapperUnwrapsConnectorStringOutboxPayload(t *testing.T) {
 	raw := []byte(`{"after":{"event_id":{"value":"33333333-3333-3333-3333-333333333333","set":true},"aggregate_type":{"value":"orders","set":true},"aggregate_id":{"value":"44444444-4444-4444-4444-444444444444","set":true},"event_type":{"value":"order-service.orders.changed","set":true},"schema_version":{"value":1,"set":true},"payload":{"value":"{\"order_id\":\"44444444-4444-4444-4444-444444444444\",\"status\":\"paid\"}","set":true},"occurred_at":{"value":"2026-08-03T10:00:00Z","set":true}},"source":{"db":"order_service","table":"outbox_events","ts_ms":1785751200000},"op":"c"}`)
 	event, err := NewMapper().Map(raw)

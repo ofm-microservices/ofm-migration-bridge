@@ -3,8 +3,20 @@ package bridge
 import (
 	"testing"
 
+	"github.com/ofm-microservices/ofm-common/pkg/migration/events"
 	"github.com/segmentio/kafka-go"
 )
+
+func TestCanonicalDestinationRoutesRealtimeDeliveryToSharedTopic(t *testing.T) {
+	event := events.Envelope{EventType: "realtime.delivery"}
+	if got := canonicalDestination("migration", event); got != "realtime" {
+		t.Fatalf("realtime destination = %q, want realtime", got)
+	}
+	event.EventType = "order-service.orders.changed"
+	if got := canonicalDestination("migration", event); got != "migration.order-service.orders.changed" {
+		t.Fatalf("migration destination = %q", got)
+	}
+}
 
 func TestDeadLetterMessagePreservesSourceMetadata(t *testing.T) {
 	message := kafka.Message{Topic: "cdc.auth.public.auth_credentials", Partition: 3, Offset: 17, Key: []byte("key"), Value: []byte("payload")}
