@@ -1,25 +1,60 @@
 # OFM Migration Bridge
 
-## Purpose
+Kafka migration/recovery relay, not business service.
 
-The Migration Bridge transfers committed migration events between the CDC/Kafka backbone and migration consumers. It is infrastructure for monolith projection and recovery, not a business service. Status: active migration component.
+## Ownership and flow
 
-## Boundaries and flow
+Kafka consume → validate/translate → target topic or DLQ; Prometheus worker metrics.
 
-The bridge consumes configured Kafka topics, validates and transforms event envelopes, and publishes the target migration event. It does not own service business data or monolith domain rules.
+## Technologies and libraries
 
-The source outbox transaction commits first. Debezium publishes the CDC record to Kafka. The bridge forwards it, and the target consumer acknowledges only after its projection and mapping transaction commits. Retry, dead-letter, duplicate, and partition behavior must remain observable.
+Go, `segmentio/kafka-go`, pgx for configured relay, and Prometheus client_golang.
 
-## Configuration
+| Library | Role |
+|---|---|
+| `pgx/v5` | PostgreSQL access for the optional failure relay. |
+| Go `log` package (current implementation) | Startup/worker log output; this executable does not yet use shared zap logging. |
+| `segmentio/kafka-go` | Kafka consumer/producer integration for event, CDC, or recovery flows. |
+| `prometheus/client_golang` | Bridge health and processing counters exposed to Prometheus. |
 
-.env.example should explain Kafka brokers/topics, consumer groups, retry/dead-letter settings, database/bridge endpoints, logging, and OpenTelemetry. Broker values select source and target topics; group values control partition ownership; retry values control replay behavior. No credentials belong in Git.
+## Environment variables
 
-## Local development
+| Variable | Required / default | Purpose |
+|---|---|---|
+| `APP_OBSERVABILITY_MODE` | Optional; default is configured in code | Selects production or development transport log detail. |
+| `MIGRATION_DEAD_LETTER_TOPIC` | Optional; default is configured in code | Migration routing, recovery, audit, or relay configuration. |
+| `MIGRATION_EVENT_PREFIX` | Optional; default is configured in code | Migration routing, recovery, audit, or relay configuration. |
+| `MIGRATION_FAILURE_DATABASE_URL` | Optional; unset unless needed | Migration routing, recovery, audit, or relay configuration. |
+| `MIGRATION_KAFKA_BROKERS` | Optional; default is configured in code | Migration routing, recovery, audit, or relay configuration. |
+| `MIGRATION_KAFKA_CONSUMER_GROUP` | Optional; default is configured in code | Migration routing, recovery, audit, or relay configuration. |
+| `MIGRATION_KAFKA_SOURCE_TOPICS` | Optional; default is configured in code | Migration routing, recovery, audit, or relay configuration. |
+| `MIGRATION_KAFKA_START_OFFSET` | Optional; default is configured in code | Migration routing, recovery, audit, or relay configuration. |
+| `MIGRATION_METRICS_ADDRESS` | Optional; default is configured in code | Migration routing, recovery, audit, or relay configuration. |
+| `MIGRATION_RELAY_FAILURES` | Optional; default is configured in code | Migration routing, recovery, audit, or relay configuration. |
+| `MIGRATION_REPLAY_DLQ` | Optional; default is configured in code | Migration routing, recovery, audit, or relay configuration. |
+| `MIGRATION_REPLAY_LIMIT` | Optional; default is configured in code | Migration routing, recovery, audit, or relay configuration. |
+| `MIGRATION_SCHEMA_REGISTRY_URL` | Optional; default is configured in code | Migration routing, recovery, audit, or relay configuration. |
 
-    go test ./...
-    go run ./cmd/migration-bridge
+The table follows the runtime configuration in `config/` (or `internal/config/`). See [`.env.example`](.env.example) for a local template. Never commit real credentials.
 
-## Build and operations
+## Observability
 
-Dockerfile builds ofm/migration-bridge:<tag>. Deployment manifests and Kafka/Debezium infrastructure remain in ofm-infra. Diagnose source CDC, Kafka partition lag, bridge consumer logs, retry/DLQ records, and target projection acknowledgments together.
+The bridge exposes Prometheus worker metrics. Its executable currently uses the standard Go logger rather than shared Uber zap, and does not wire an OpenTelemetry trace exporter; dependency presence alone is not active tracing. See observability configuration in [ofm-infra](https://github.com/ofm-microservices/ofm-infra).
 
+## Tests
+
+`go test ./...` runs focused standard-library unit tests for bridge behavior/configuration; no Ginkgo, GoMock, or Testcontainers dependency is declared.
+
+## Development
+
+```sh
+go run ./cmd/migration-bridge
+go test ./...
+```
+
+Configure Kafka and any enabled database relay before running; deployment is managed by ofm-infra.
+
+## Related references
+
+- Shared contracts: [ofm-common](https://github.com/ofm-microservices/ofm-common)
+- Local infrastructure: [ofm-infra](https://github.com/ofm-microservices/ofm-infra)
